@@ -1,0 +1,124 @@
+# Mailvoidr for JavaScript
+
+The official Mailvoidr SDK for JavaScript and TypeScript. It works in Node.js 18+, Bun, Deno, Cloudflare Workers, Vercel and other edge runtimes. It has no dependencies.
+
+```bash
+npm install mailvoidr
+```
+
+## Send an email
+
+```ts
+import { Mailvoidr } from 'mailvoidr';
+
+const mailvoidr = new Mailvoidr('mailvoidr_live_...'); // or set MAILVOIDR_API_KEY and call new Mailvoidr()
+
+const email = await mailvoidr.emails.send({
+  from: 'Acme <hello@yourdomain.com>',
+  to: 'jane@example.com',
+  subject: 'Welcome to Acme',
+  html: '<p>Thanks for signing up!</p>',
+});
+
+console.log(email.id, email.status); // "queued"
+```
+
+CommonJS works too: `const { Mailvoidr } = require('mailvoidr');`
+
+### Fields
+
+| Field | Notes |
+| --- | --- |
+| `from` | Required. `"hello@yourdomain.com"` or `"Acme <hello@yourdomain.com>"`. The domain must be verified in your workspace. |
+| `to` | Required. One address, a list, or a comma-separated string. Up to 50. |
+| `cc`, `bcc`, `reply_to` | Optional. |
+| `subject` | Required unless you send a template. |
+| `html`, `text` | Send one or both. |
+| `template_id`, `variables` | Send a saved template instead of `html`/`text`. |
+| `from_name` | Sender name. If you also write a name inside `from`, this one is used. |
+| `track_opens`, `track_clicks` | Optional booleans. |
+
+### Check delivery
+
+```ts
+const status = await mailvoidr.emails.get(email.id);
+console.log(status.status, status.recipients);
+```
+
+### Avoid double sends
+
+When you pass an `idempotencyKey`, a retry with the same key returns the first result and doesn't send again:
+
+```ts
+await mailvoidr.emails.send({ ... }, { idempotencyKey: `welcome-${user.id}` });
+```
+
+## Test in the sandbox
+
+Use a test key (`mailvoidr_test_...`). Every email is caught in your sandbox and never reaches a real inbox:
+
+```ts
+const mailvoidr = new Mailvoidr('mailvoidr_test_...');
+
+await mailvoidr.emails.send({ from: 'app@example.com', to: 'user@example.com', subject: 'Hi', text: 'Hello' });
+
+const { data } = await mailvoidr.sandbox.messages.list({ search: 'Hi' });
+const message = await mailvoidr.sandbox.messages.get(data[0].id);
+const source = await mailvoidr.sandbox.messages.raw(data[0].id);
+```
+
+You can also list unread messages with `list({ unread: true })`, mark them all as read with `markAllRead()`, and delete them all with `clear()`.
+
+## Audiences and campaigns
+
+These need a live key with the right scopes.
+
+```ts
+const audience = await mailvoidr.audiences.create({ name: 'Newsletter', double_opt_in: true });
+
+await mailvoidr.audiences.addSubscriber(audience.id, {
+  email: 'jane@example.com',
+  first_name: 'Jane',
+  tags: ['beta'],
+});
+
+// Saved as a draft. You send it from the Mailvoidr dashboard.
+await mailvoidr.campaigns.create({
+  name: 'March update',
+  audience_id: audience.id,
+  from: 'news@yourdomain.com',
+  subject: 'What we shipped in March',
+  html: '<p>...</p>',
+});
+```
+
+## Errors
+
+A failed request throws a `MailvoidrError`:
+
+```ts
+import { MailvoidrError } from 'mailvoidr';
+
+try {
+  await mailvoidr.emails.send({ ... });
+} catch (err) {
+  if (err instanceof MailvoidrError) {
+    console.log(err.status);  // 401, 402 (plan limit), 403, 422, 429 ...
+    console.log(err.message); // a plain explanation from the API
+    console.log(err.errors);  // { from: ['The from field must be a valid email address.'] }
+  }
+}
+```
+
+## Options
+
+```ts
+new Mailvoidr('mailvoidr_live_...', {
+  baseUrl: 'https://api.mailvoidr.com/api/v1', // default
+  timeout: 30_000,                              // ms per request
+  maxRetries: 2,                                // for network errors, 429 and 5xx
+  fetch: customFetch,                           // optional
+});
+```
+
+Retries only happen for reads and for sends that have an `idempotencyKey`, so an email is never sent twice by accident.
