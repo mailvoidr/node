@@ -1,15 +1,15 @@
-# Mailvoidr for JavaScript
+# Mailvoidr for Node.js
 
-The official Mailvoidr SDK for JavaScript and TypeScript. It works in Node.js 18+, Bun, Deno, Cloudflare Workers, Vercel and other edge runtimes. It has no dependencies.
+The official Mailvoidr SDK for Node.js and TypeScript. It works in Node.js 18+, Bun, Deno, Cloudflare Workers, Vercel and other edge runtimes. It has no dependencies.
 
 ```bash
-npm install mailvoidr
+npm install @mailvoidr/node
 ```
 
 ## Send an email
 
 ```ts
-import { Mailvoidr } from 'mailvoidr';
+import { Mailvoidr } from '@mailvoidr/node';
 
 const mailvoidr = new Mailvoidr('mailvoidr_live_...'); // or set MAILVOIDR_API_KEY and call new Mailvoidr()
 
@@ -23,7 +23,7 @@ const email = await mailvoidr.emails.send({
 console.log(email.id, email.status); // "queued"
 ```
 
-CommonJS works too: `const { Mailvoidr } = require('mailvoidr');`
+CommonJS works too: `const { Mailvoidr } = require('@mailvoidr/node');`
 
 ### Fields
 
@@ -97,7 +97,7 @@ await mailvoidr.campaigns.create({
 A failed request throws a `MailvoidrError`:
 
 ```ts
-import { MailvoidrError } from 'mailvoidr';
+import { MailvoidrError } from '@mailvoidr/node';
 
 try {
   await mailvoidr.emails.send({ ... });
