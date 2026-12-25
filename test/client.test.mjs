@@ -66,6 +66,21 @@ test('retries a send that has an idempotency key', async () => {
   assert.equal(fetch.calls.length, 2);
 });
 
+test('ignores an idempotency key where the api does not support it', async () => {
+  const options = { idempotencyKey: 'k1' };
+  for (const write of [
+    (mv) => mv.audiences.create({ name: 'News' }, options),
+    (mv) => mv.audiences.addSubscriber('a1', { email: 'j@x.com' }, options),
+    (mv) => mv.campaigns.create({ name: 'Launch' }, options),
+    (mv) => mv.sandbox.send(msg, options),
+  ]) {
+    const fetch = fakeFetch([{ status: 503, body: {} }]);
+    await assert.rejects(write(new Mailvoidr('k', { fetch })), { status: 503 });
+    assert.equal(fetch.calls.length, 1);
+    assert.equal(fetch.calls[0].init.headers['Idempotency-Key'], undefined);
+  }
+});
+
 test('retries reads after a network error', async () => {
   const fetch = fakeFetch([{ throw: new TypeError('fetch failed') }, { status: 200, body: { id: 'e1', status: 'sent' } }]);
   const res = await new Mailvoidr('k', { fetch }).emails.get('e1');
@@ -89,13 +104,13 @@ test('unwraps audiences, subscribers and campaigns', async () => {
 test('lists sandbox messages with filters and reads raw source', async () => {
   const fetch = fakeFetch([
     { status: 200, body: { data: [{ id: 'm1' }], meta: { per_page: 20, next_cursor: null, prev_cursor: null } } },
-    { status: 200, body: 'From: a@b.com\r\n\r\nhello' },
+    { status: 200, body: { raw: 'From: a@b.com\r\n\r\nhello' } },
   ]);
   const mv = new Mailvoidr('k', { fetch, baseUrl: 'http://localhost:8000/api/v1/' });
   const list = await mv.sandbox.messages.list({ unread: true, search: 'welcome' });
   assert.equal(list.data[0].id, 'm1');
   assert.equal(fetch.calls[0].url, 'http://localhost:8000/api/v1/sandbox/messages?unread=true&search=welcome');
-  assert.match(await mv.sandbox.messages.raw('m1'), /hello/);
+  assert.equal(await mv.sandbox.messages.raw('m1'), 'From: a@b.com\r\n\r\nhello');
 });
 
 test('reports a redirect clearly instead of failing silently', async () => {

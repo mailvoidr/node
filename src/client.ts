@@ -13,6 +13,7 @@ import type {
   SandboxMessageList,
   SendEmailOptions,
   SendEmailResponse,
+  SendRequestOptions,
   Subscriber,
 } from './types';
 
@@ -35,10 +36,9 @@ export interface MailvoidrOptions {
   fetch?: typeof fetch;
 }
 
-interface CallOptions extends RequestOptions {
+interface CallOptions extends SendRequestOptions {
   query?: Record<string, string | boolean | undefined>;
   body?: unknown;
-  raw?: boolean;
 }
 
 function readEnvKey(): string | undefined {
@@ -103,12 +103,14 @@ export class Mailvoidr {
 
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.apiKey}`,
-      Accept: options.raw ? 'message/rfc822, text/plain, */*' : 'application/json',
+      Accept: 'application/json',
     };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-    if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
+    // The API only honours the key on /mail/send. Retrying other writes could create duplicates.
+    const idempotencyKey = path === '/mail/send' ? options.idempotencyKey : undefined;
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
 
-    const canRetry = method === 'GET' || Boolean(options.idempotencyKey);
+    const canRetry = method === 'GET' || Boolean(idempotencyKey);
     const attempts = canRetry ? this.maxRetries + 1 : 1;
 
     for (let attempt = 1; ; attempt++) {
@@ -152,8 +154,6 @@ export class Mailvoidr {
       }
 
       const text = await response.text();
-
-      if (response.ok && options.raw) return text as T;
 
       let body: unknown = undefined;
       if (text) {
@@ -205,7 +205,7 @@ class Emails {
    * Send an email. With a test key (`mailvoidr_test_...`) it is captured in your
    * sandbox and never delivered; with a live key it goes to real inboxes.
    */
-  send(email: SendEmailOptions, options: RequestOptions = {}): Promise<SendEmailResponse> {
+  send(email: SendEmailOptions, options: SendRequestOptions = {}): Promise<SendEmailResponse> {
     return this.client.request('POST', '/mail/send', { ...options, body: email });
   }
 
@@ -274,8 +274,13 @@ class SandboxMessages {
   }
 
   /** The full raw MIME source of a captured message. */
-  raw(id: string, options: RequestOptions = {}): Promise<string> {
-    return this.client.request('GET', `/sandbox/messages/${enc(id)}/raw`, { ...options, raw: true });
+  async raw(id: string, options: RequestOptions = {}): Promise<string> {
+    const res = await this.client.request<{ raw: string }>(
+      'GET',
+      `/sandbox/messages/${enc(id)}/raw`,
+      options,
+    );
+    return res.raw;
   }
 
   markAllRead(options: RequestOptions = {}): Promise<unknown> {

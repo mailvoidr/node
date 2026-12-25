@@ -26,13 +26,14 @@ export interface SendEmailOptions {
 }
 
 export interface RequestOptions {
-  /**
-   * Retrying with the same key returns the first result instead of sending twice.
-   * Supported on `emails.send`.
-   */
-  idempotencyKey?: string;
   /** Abort the request from outside. */
   signal?: AbortSignal;
+}
+
+/** Options for `emails.send`. */
+export interface SendRequestOptions extends RequestOptions {
+  /** Retrying with the same key returns the first result instead of sending twice. */
+  idempotencyKey?: string;
 }
 
 export interface EmailUsage {
@@ -204,7 +205,7 @@ export interface SandboxMessageList {
 export interface SandboxMessage {
   id: string;
   subject: string | null;
-  html?: string | null;
-  text?: string | null;
+  html_body: string | null;
+  text_body: string | null;
   [key: string]: unknown;
 }
