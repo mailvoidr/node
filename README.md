@@ -53,6 +53,27 @@ When you pass an `idempotencyKey`, a retry with the same key returns the first r
 await mailvoidr.emails.send({ ... }, { idempotencyKey: `welcome-${user.id}` });
 ```
 
+### Send many emails at once
+
+`sendBatch` sends up to 100 separate emails in one request. Each email is checked on its own, so one bad email doesn't stop the rest:
+
+```ts
+const batch = await mailvoidr.emails.sendBatch(
+  [
+    { from: 'hello@yourdomain.com', to: 'jane@example.com', subject: 'Hi Jane', text: 'Hello' },
+    { from: 'hello@yourdomain.com', to: 'sam@example.com', subject: 'Hi Sam', text: 'Hello' },
+  ],
+  { idempotencyKey: 'welcome-batch-1' }, // optional
+);
+
+for (const result of batch.results) {
+  if (result.success) console.log(result.index, result.id);
+  else console.log(result.index, result.error);
+}
+```
+
+Results come back in the order you sent the emails. It throws a `MailvoidrError` only when no email was accepted; the results are then in `err.body`.
+
 ## Test in the sandbox
 
 Use a test key (`mailvoidr_test_...`). Every email is caught in your sandbox and never reaches a real inbox:
@@ -115,7 +136,7 @@ try {
 ```ts
 new Mailvoidr('mailvoidr_live_...', {
   baseUrl: 'https://api.mailvoidr.com/api/v1', // default
-  timeout: 30_000,                              // ms per request
+  timeout: 30_000,                              // ms per request (sendBatch waits 120_000 unless you set this)
   maxRetries: 2,                                // for network errors, 429 and 5xx
   fetch: customFetch,                           // optional
 });

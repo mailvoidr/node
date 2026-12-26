@@ -30,7 +30,7 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
-/** Options for `emails.send`. */
+/** Options for `emails.send` and `emails.sendBatch`. */
 export interface SendRequestOptions extends RequestOptions {
   /** Retrying with the same key returns the first result instead of sending twice. */
   idempotencyKey?: string;
@@ -49,6 +49,38 @@ export interface SendEmailResponse {
   message_id: string | null;
   /** `"captured"` with a test key (sandbox), otherwise the live status, e.g. `"queued"`. */
   status: string;
+  /** Live keys only. */
+  email_usage?: EmailUsage | null;
+}
+
+export interface BatchEmailAccepted {
+  success: true;
+  /** Position of the email in the list you sent, from 0. */
+  index: number;
+  id: string;
+  message_id: string | null;
+  status: string;
+}
+
+export interface BatchEmailRefused {
+  success: false;
+  /** Position of the email in the list you sent, from 0. */
+  index: number;
+  /** The status this email would have had if sent alone, e.g. 402 or 422. */
+  status_code: number;
+  error: string;
+  errors?: Record<string, string[]>;
+  id?: string;
+}
+
+export type BatchEmailResult = BatchEmailAccepted | BatchEmailRefused;
+
+export interface SendBatchResponse {
+  /** `true` only when every email was accepted. */
+  success: boolean;
+  accepted: number;
+  rejected: number;
+  results: BatchEmailResult[];
   /** Live keys only. */
   email_usage?: EmailUsage | null;
 }

@@ -11,6 +11,7 @@ import type {
   SandboxInbox,
   SandboxMessage,
   SandboxMessageList,
+  SendBatchResponse,
   SendEmailOptions,
   SendEmailResponse,
   SendRequestOptions,
@@ -19,13 +20,19 @@ import type {
 
 export const VERSION = '0.1.0';
 const DEFAULT_BASE_URL = 'https://api.mailvoidr.com/api/v1';
+const DEFAULT_TIMEOUT = 30_000;
+/** A full batch takes longer than a single request. */
+const DEFAULT_BATCH_TIMEOUT = 120_000;
+const BATCH_PATH = '/mail/send/batch';
+/** The only routes that honour an Idempotency-Key. Retrying other writes could create duplicates. */
+const IDEMPOTENT_PATHS = ['/mail/send', BATCH_PATH];
 
 export interface MailvoidrOptions {
   /** Defaults to the `MAILVOIDR_API_KEY` environment variable. */
   apiKey?: string;
   /** Defaults to `https://api.mailvoidr.com/api/v1`. */
   baseUrl?: string;
-  /** Per-request timeout in milliseconds. Default 30000. */
+  /** Per-request timeout in milliseconds. Default 30000, or 120000 for `emails.sendBatch`. */
   timeout?: number;
   /**
    * Retries after a network error, 429 or 5xx. Default 2.
@@ -56,7 +63,7 @@ export class Mailvoidr {
 
   private readonly apiKey: string;
   private readonly baseUrl: string;
-  private readonly timeout: number;
+  private readonly timeout: number | undefined;
   private readonly maxRetries: number;
   private readonly fetchImpl: typeof fetch;
 
@@ -84,7 +91,7 @@ export class Mailvoidr {
 
     this.apiKey = apiKey;
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
-    this.timeout = options.timeout ?? 30_000;
+    this.timeout = options.timeout;
     this.maxRetries = options.maxRetries ?? 2;
     this.fetchImpl = fetchImpl;
 
@@ -106,16 +113,16 @@ export class Mailvoidr {
       Accept: 'application/json',
     };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-    // The API only honours the key on /mail/send. Retrying other writes could create duplicates.
-    const idempotencyKey = path === '/mail/send' ? options.idempotencyKey : undefined;
+    const idempotencyKey = IDEMPOTENT_PATHS.includes(path) ? options.idempotencyKey : undefined;
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
 
     const canRetry = method === 'GET' || Boolean(idempotencyKey);
+    const timeout = this.timeout ?? (path === BATCH_PATH ? DEFAULT_BATCH_TIMEOUT : DEFAULT_TIMEOUT);
     const attempts = canRetry ? this.maxRetries + 1 : 1;
 
     for (let attempt = 1; ; attempt++) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.timeout);
+      const timer = setTimeout(() => controller.abort(), timeout);
       const onAbort = () => controller.abort();
       options.signal?.addEventListener('abort', onAbort, { once: true });
 
@@ -140,7 +147,7 @@ export class Mailvoidr {
         }
         const timedOut = controller.signal.aborted;
         throw new MailvoidrError(
-          timedOut ? `Request timed out after ${this.timeout}ms.` : 'Could not reach Mailvoidr.',
+          timedOut ? `Request timed out after ${timeout}ms.` : 'Could not reach Mailvoidr.',
           { cause },
         );
       }
@@ -179,6 +186,7 @@ export class Mailvoidr {
       error?: unknown;
       message?: unknown;
       errors?: Record<string, string[]>;
+      results?: { error?: string }[];
     };
     const firstFieldError = data.errors ? Object.values(data.errors).flat()[0] : undefined;
 
@@ -186,6 +194,8 @@ export class Mailvoidr {
       (typeof data.error === 'string' && data.error) ||
       (typeof data.message === 'string' && data.message) ||
       firstFieldError ||
+      // A batch where every email was refused has its reasons in the results.
+      data.results?.[0]?.error ||
       `Mailvoidr returned HTTP ${response.status}.`;
 
     if (response.status >= 300 && response.status < 400) {
@@ -207,6 +217,15 @@ class Emails {
    */
   send(email: SendEmailOptions, options: SendRequestOptions = {}): Promise<SendEmailResponse> {
     return this.client.request('POST', '/mail/send', { ...options, body: email });
+  }
+
+  /**
+   * Send up to 100 separate emails in one request. Each one is checked on its own, so
+   * some can be accepted while others are refused: look at `results`, which is in the
+   * same order as `emails`. Throws only when no email was accepted.
+   */
+  sendBatch(emails: SendEmailOptions[], options: SendRequestOptions = {}): Promise<SendBatchResponse> {
+    return this.client.request('POST', BATCH_PATH, { ...options, body: { emails } });
   }
 
   /** Delivery status of a live send. Needs a live key. */

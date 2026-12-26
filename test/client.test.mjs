@@ -66,6 +66,42 @@ test('retries a send that has an idempotency key', async () => {
   assert.equal(fetch.calls.length, 2);
 });
 
+test('sends a batch and returns one result per email', async () => {
+  const body = {
+    success: false,
+    accepted: 1,
+    rejected: 1,
+    results: [
+      { index: 0, success: true, id: 'e1', message_id: 'm1', status: 'queued' },
+      { index: 1, success: false, status_code: 422, error: 'Bad from.', errors: { from: ['Bad from.'] } },
+    ],
+  };
+  const fetch = fakeFetch([{ status: 503, body: {} }, { status: 202, body }]);
+  const res = await new Mailvoidr('k', { fetch }).emails.sendBatch([msg, { ...msg, from: 'bad' }], { idempotencyKey: 'b1' });
+  assert.deepEqual(res, body);
+  assert.equal(fetch.calls.length, 2);
+  assert.equal(fetch.calls[1].url, 'https://api.mailvoidr.com/api/v1/mail/send/batch');
+  assert.equal(fetch.calls[1].init.headers['Idempotency-Key'], 'b1');
+  assert.deepEqual(fetch.calls[1].body, { emails: [msg, { ...msg, from: 'bad' }] });
+});
+
+test('never retries a batch without an idempotency key', async () => {
+  const fetch = fakeFetch([{ status: 503, body: {} }]);
+  await assert.rejects(new Mailvoidr('k', { fetch }).emails.sendBatch([msg]), { status: 503 });
+  assert.equal(fetch.calls.length, 1);
+});
+
+test('explains why a batch was refused when no email was accepted', async () => {
+  const body = { success: false, accepted: 0, rejected: 1, results: [{ index: 0, success: false, status_code: 402, error: 'Plan limit reached.' }] };
+  const mv = new Mailvoidr('k', { fetch: fakeFetch([{ status: 402, body }]) });
+  await assert.rejects(mv.emails.sendBatch([msg]), (err) => {
+    assert.equal(err.status, 402);
+    assert.equal(err.message, 'Plan limit reached.');
+    assert.deepEqual(err.body, body);
+    return true;
+  });
+});
+
 test('ignores an idempotency key where the api does not support it', async () => {
   const options = { idempotencyKey: 'k1' };
   for (const write of [
