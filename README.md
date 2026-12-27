@@ -72,7 +72,9 @@ for (const result of batch.results) {
 }
 ```
 
-Results come back in the order you sent the emails. It throws a `MailvoidrError` only when no email was accepted; the results are then in `err.body`.
+Results come back in the order you sent the emails. If no email was accepted, it throws a `MailvoidrError` with the results in `err.body`.
+
+A timeout or a lost connection also throws a `MailvoidrError`, and then some emails may already be on their way. Use an idempotency key, and send the same batch again with the same key: emails that went out are not sent twice.
 
 ## Test in the sandbox
 

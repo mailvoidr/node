@@ -76,7 +76,7 @@ test('sends a batch and returns one result per email', async () => {
       { index: 1, success: false, status_code: 422, error: 'Bad from.', errors: { from: ['Bad from.'] } },
     ],
   };
-  const fetch = fakeFetch([{ status: 503, body: {} }, { status: 202, body }]);
+  const fetch = fakeFetch([{ status: 409, body: {} }, { status: 202, body }]);
   const res = await new Mailvoidr('k', { fetch }).emails.sendBatch([msg, { ...msg, from: 'bad' }], { idempotencyKey: 'b1' });
   assert.deepEqual(res, body);
   assert.equal(fetch.calls.length, 2);
@@ -86,9 +86,12 @@ test('sends a batch and returns one result per email', async () => {
 });
 
 test('never retries a batch without an idempotency key', async () => {
-  const fetch = fakeFetch([{ status: 503, body: {} }]);
-  await assert.rejects(new Mailvoidr('k', { fetch }).emails.sendBatch([msg]), { status: 503 });
-  assert.equal(fetch.calls.length, 1);
+  for (const idempotencyKey of [undefined, '', ' ']) {
+    const fetch = fakeFetch([{ status: 503, body: {} }]);
+    await assert.rejects(new Mailvoidr('k', { fetch }).emails.sendBatch([msg], { idempotencyKey }), { status: 503 });
+    assert.equal(fetch.calls.length, 1);
+    assert.equal(fetch.calls[0].init.headers['Idempotency-Key'], undefined);
+  }
 });
 
 test('explains why a batch was refused when no email was accepted', async () => {

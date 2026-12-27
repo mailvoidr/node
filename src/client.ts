@@ -18,7 +18,7 @@ import type {
   Subscriber,
 } from './types';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 const DEFAULT_BASE_URL = 'https://api.mailvoidr.com/api/v1';
 const DEFAULT_TIMEOUT = 30_000;
 /** A full batch takes longer than a single request. */
@@ -35,7 +35,7 @@ export interface MailvoidrOptions {
   /** Per-request timeout in milliseconds. Default 30000, or 120000 for `emails.sendBatch`. */
   timeout?: number;
   /**
-   * Retries after a network error, 429 or 5xx. Default 2.
+   * Retries after a network error, 409, 429 or 5xx. Default 2.
    * Only reads and requests with an `idempotencyKey` are retried, so an email is never sent twice.
    */
   maxRetries?: number;
@@ -113,7 +113,9 @@ export class Mailvoidr {
       Accept: 'application/json',
     };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-    const idempotencyKey = IDEMPOTENT_PATHS.includes(path) ? options.idempotencyKey : undefined;
+    // The API ignores a blank key, so retrying with one could send twice.
+    const idempotencyKey =
+      IDEMPOTENT_PATHS.includes(path) && options.idempotencyKey?.trim() ? options.idempotencyKey : undefined;
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
 
     const canRetry = method === 'GET' || Boolean(idempotencyKey);
@@ -154,7 +156,8 @@ export class Mailvoidr {
       clearTimeout(timer);
       options.signal?.removeEventListener('abort', onAbort);
 
-      if ((response.status === 429 || response.status >= 500) && attempt < attempts) {
+      // 409: an earlier attempt with the same idempotency key is still running.
+      if (([409, 429].includes(response.status) || response.status >= 500) && attempt < attempts) {
         const retryAfter = Number(response.headers.get('Retry-After'));
         await sleep(retryAfter > 0 ? Math.min(retryAfter * 1000, 30_000) : this.backoff(attempt));
         continue;
@@ -222,7 +225,9 @@ class Emails {
   /**
    * Send up to 100 separate emails in one request. Each one is checked on its own, so
    * some can be accepted while others are refused: look at `results`, which is in the
-   * same order as `emails`. Throws only when no email was accepted.
+   * same order as `emails`. If no email was accepted, it throws with the results in
+   * `err.body`. After a timeout or lost connection some may have gone out: repeat the
+   * batch with the same idempotency key.
    */
   sendBatch(emails: SendEmailOptions[], options: SendRequestOptions = {}): Promise<SendBatchResponse> {
     return this.client.request('POST', BATCH_PATH, { ...options, body: { emails } });
