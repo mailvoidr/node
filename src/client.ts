@@ -18,7 +18,7 @@ import type {
   Subscriber,
 } from './types';
 
-export const VERSION = '0.1.1';
+export const VERSION = '0.2.0';
 const DEFAULT_BASE_URL = 'https://api.mailvoidr.com/api/v1';
 const DEFAULT_TIMEOUT = 30_000;
 /** A full batch takes longer than a single request. */
@@ -211,6 +211,26 @@ export class Mailvoidr {
 
 const enc = encodeURIComponent;
 
+/** Works without Node's Buffer, for edge runtimes. In pieces, because a call can't take millions of arguments. */
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function encodeAttachments(email: SendEmailOptions): SendEmailOptions {
+  if (!Array.isArray(email?.attachments)) return email;
+
+  return {
+    ...email,
+    attachments: email.attachments.map((file) =>
+      file.content instanceof Uint8Array ? { ...file, content: toBase64(file.content) } : file,
+    ),
+  };
+}
+
 class Emails {
   constructor(private readonly client: Mailvoidr) {}
 
@@ -219,7 +239,7 @@ class Emails {
    * sandbox and never delivered; with a live key it goes to real inboxes.
    */
   send(email: SendEmailOptions, options: SendRequestOptions = {}): Promise<SendEmailResponse> {
-    return this.client.request('POST', '/mail/send', { ...options, body: email });
+    return this.client.request('POST', '/mail/send', { ...options, body: encodeAttachments(email) });
   }
 
   /**
@@ -230,7 +250,7 @@ class Emails {
    * batch with the same idempotency key.
    */
   sendBatch(emails: SendEmailOptions[], options: SendRequestOptions = {}): Promise<SendBatchResponse> {
-    return this.client.request('POST', BATCH_PATH, { ...options, body: { emails } });
+    return this.client.request('POST', BATCH_PATH, { ...options, body: { emails: emails.map(encodeAttachments) } });
   }
 
   /** Delivery status of a live send. Needs a live key. */
@@ -332,6 +352,6 @@ class Sandbox {
 
   /** Send a test email into the sandbox. It is captured, never delivered. */
   send(email: SendEmailOptions, options: RequestOptions = {}): Promise<SendEmailResponse> {
-    return this.client.request('POST', '/sandbox/send', { ...options, body: email });
+    return this.client.request('POST', '/sandbox/send', { ...options, body: encodeAttachments(email) });
   }
 }

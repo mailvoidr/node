@@ -176,3 +176,31 @@ test('works from CommonJS require', () => {
   assert.equal(typeof cjs.Mailvoidr, 'function');
   assert.equal(typeof cjs.MailvoidrError, 'function');
 });
+
+test('encodes attachments as base64, alone and in a batch', async () => {
+  const fetch = fakeFetch([{ status: 202, body: { id: 'x' } }, { status: 202, body: { results: [] } }]);
+  const mv = new Mailvoidr('k', { fetch });
+  const big = Buffer.alloc(200_000, 0xff);
+  const email = {
+    ...msg,
+    attachments: [
+      { filename: 'a.pdf', content: big },
+      { filename: 'b.png', content: 'aGk=', content_type: 'image/png', content_id: 'logo' },
+    ],
+  };
+
+  await mv.emails.send(email);
+  await mv.emails.sendBatch([email, msg]);
+
+  const sent = [
+    { filename: 'a.pdf', content: big.toString('base64') },
+    { filename: 'b.png', content: 'aGk=', content_type: 'image/png', content_id: 'logo' },
+  ];
+  assert.deepEqual(fetch.calls[0].body.attachments, sent);
+  assert.deepEqual(fetch.calls[1].body.emails[0].attachments, sent);
+  assert.equal(fetch.calls[1].body.emails[1].attachments, undefined);
+  assert.equal(email.attachments[0].content, big);
+
+  await mv.sandbox.send(email);
+  assert.deepEqual(fetch.calls[2].body.attachments, sent);
+});

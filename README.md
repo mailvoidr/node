@@ -37,6 +37,23 @@ CommonJS works too: `const { Mailvoidr } = require('@mailvoidr/node');`
 | `template_id`, `variables` | Send a saved template instead of `html`/`text`. |
 | `from_name` | Sender name. If you also write a name inside `from`, this one is used. |
 | `track_opens`, `track_clicks` | Optional booleans. |
+| `attachments` | Optional list of files. See below. |
+
+### Attachments
+
+```ts
+import { readFile } from 'node:fs/promises';
+
+await mailvoidr.emails.send({
+  from: 'hello@yourdomain.com',
+  to: 'jane@example.com',
+  subject: 'Your invoice',
+  html: '<p>Your invoice is attached.</p>',
+  attachments: [{ filename: 'invoice.pdf', content: await readFile('invoice.pdf') }],
+});
+```
+
+`content` takes the file's bytes, or a string that is already base64. Files can be up to 10 MB in total per email, or per batch. To show a picture inside the HTML, give it a `content_id` and use it as the image source: `<img src="cid:logo">`.
 
 ### Check delivery
 

@@ -1,6 +1,17 @@
 /** One address, a list of addresses, or a comma-separated string. `"Name <email>"` is accepted. */
 export type Recipients = string | string[];
 
+export interface EmailAttachment {
+  /** Name the recipient sees, e.g. `"invoice.pdf"`. */
+  filename: string;
+  /** The file: raw bytes (a `Buffer` or `Uint8Array`), or a string that is already base64. */
+  content: string | Uint8Array;
+  /** Worked out from the filename when left out. */
+  content_type?: string;
+  /** Shows the file inside the HTML instead, as `<img src="cid:your-id">`. */
+  content_id?: string;
+}
+
 export interface SendEmailOptions {
   /** Sender address, e.g. `"hello@yourdomain.com"` or `"Acme <hello@yourdomain.com>"`. */
   from: string;
@@ -23,6 +34,8 @@ export interface SendEmailOptions {
   variables?: Record<string, unknown>;
   track_opens?: boolean;
   track_clicks?: boolean;
+  /** Up to 10 MB in total. */
+  attachments?: EmailAttachment[];
 }
 
 export interface RequestOptions {

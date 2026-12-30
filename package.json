@@ -1,6 +1,6 @@
 {
   "name": "@mailvoidr/node",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Official Mailvoidr SDK for Node.js and TypeScript. Send email, test in the sandbox, and manage audiences and campaigns.",
   "license": "MIT",
   "publishConfig": { "access": "public" },
