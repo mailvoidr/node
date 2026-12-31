@@ -18,7 +18,7 @@ import type {
   Subscriber,
 } from './types';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 const DEFAULT_BASE_URL = 'https://api.mailvoidr.com/api/v1';
 const DEFAULT_TIMEOUT = 30_000;
 /** A full batch takes longer than a single request. */

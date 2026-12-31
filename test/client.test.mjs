@@ -204,3 +204,15 @@ test('encodes attachments as base64, alone and in a batch', async () => {
   await mv.sandbox.send(email);
   assert.deepEqual(fetch.calls[2].body.attachments, sent);
 });
+
+test('sends custom headers, alone and in a batch', async () => {
+  const fetch = fakeFetch([{ status: 202, body: { id: 'x' } }, { status: 202, body: { results: [] } }]);
+  const mv = new Mailvoidr('k', { fetch });
+  const headers = { 'List-Unsubscribe': '<https://b.com/u>' };
+
+  await mv.emails.send({ ...msg, headers });
+  await mv.emails.sendBatch([{ ...msg, headers }]);
+
+  assert.deepEqual(fetch.calls[0].body.headers, headers);
+  assert.deepEqual(fetch.calls[1].body.emails[0].headers, headers);
+});

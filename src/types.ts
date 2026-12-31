@@ -34,6 +34,8 @@ export interface SendEmailOptions {
   variables?: Record<string, unknown>;
   track_opens?: boolean;
   track_clicks?: boolean;
+  /** Extra headers, e.g. `{ 'List-Unsubscribe': '<https://...>' }`. Up to 50. */
+  headers?: Record<string, string>;
   /** Up to 10 MB in total. */
   attachments?: EmailAttachment[];
 }
